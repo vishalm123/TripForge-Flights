@@ -1,0 +1,21 @@
+node_modules
+build/
+tests/
+dist/
+
+# ---- Secrets: never let these into an image layer ----
+.env
+.env.*
+!.env.example
+
+# ---- Docker's own files ----
+Dockerfile
+.dockerignore
+
+# ---- Editor / OS / logs ----
+.vscode/
+.idea/
+.DS_Store
+*.log
+
+vitest.config.ts
