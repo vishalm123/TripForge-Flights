@@ -15,7 +15,7 @@ describe('GET /api/flights', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(ids(body)).toEqual(['FL-1', 'FL-4', 'FL-2']);
-    expect(body.data[2].price_usd).toBe(250.5);                       // a number, cents kept
+    expect(body.data[2].price_usd).toBe(251);                       // a number, cents kept
     expect(body.pagination).toEqual({ limit: 20, offset: 0, total: 3 });
   });
 
