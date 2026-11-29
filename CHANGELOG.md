@@ -16,3 +16,6 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GET /api/flights/{flight_id}`: flight details by ID (404 when missing; shows sold-out flights).
 - Simulated bookings: `POST /api/bookings` (atomic seat update in one transaction; 201 + Location, 404, 409 SOLD_OUT) and `GET /api/bookings/{booking_id}`. Verified no overbooking under 20 concurrent requests.
 - API tests (Vitest + `app.inject`) against a separate test database with hand-made fixtures: search, details, bookings (incl. a 20-request race test for 5 seats) and health; "Running tests" section in the README.
+- Multi-stage API `Dockerfile` (Node 22 Alpine, pinned tag): compiles with `tsconfig.build.json`, ships only `dist/` and production dependencies, runs as the non-root `node` user with an exec-form `CMD` so SIGTERM reaches the server. Added `api/.dockerignore`.
+- `npm run build` now uses `tsconfig.build.json` and outputs `dist/server.js` (tests are no longer compiled), which fixes `npm start`.
+- GitHub Actions CI (`.github/workflows/ci.yml`) on every PR and push to `main`: Postgres service, dbmate migrations, `npm ci`, typecheck, tests, OpenAPI lint, Docker image build, and a container smoke test that calls `/health` (PR #9).
