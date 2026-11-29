@@ -66,3 +66,21 @@ jobs:
       - name: Build API Image
         run: docker build -t skymock-api:ci ./api
         
+      - name: Smoke test API container
+        run: |
+          docker run -d --name smoke --network host \
+            -e DATABASE_URL="${{ env.DATABASE_URL }}" \
+            -e PORT=3099 \
+            skymock-api:ci
+
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl --fail --silent http://localhost:3099/health; then
+              echo " <- healthy"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "API never became healthy. Container logs:"
+          docker logs smoke
+          exit 1
