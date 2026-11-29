@@ -7,7 +7,7 @@
     "test": "vitest run",
     "dev": "tsx watch --env-file=../.env src/server.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file=../.env dist/server.js"
   },
   "keywords": [],
