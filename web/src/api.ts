@@ -47,6 +47,28 @@ export interface FlightSearchParams {
   offset?: number;
 }
 
+export interface Passenger {
+  full_name: string;
+}
+
+export interface BookingRequest {
+  flight_id: string;
+  contact_email: string;
+  passengers: Passenger[];
+}
+
+export interface Booking {
+  booking_id: string;
+  flight_id: string;
+  seats: number;
+  total_price_usd: number;
+  status: 'CONFIRMED' | 'CANCELLED';
+  contact_email: string;
+  passengers: Passenger[];
+  created_at: string;
+  is_synthetic: true;
+}
+
 // ---------- Error class ----------
 export class ApiRequestError extends Error {
   status: number;
@@ -63,10 +85,10 @@ export class ApiRequestError extends Error {
 }
 
 // ---------- Shared fetch helper (not exported) ----------
-async function request<T>(path: string): Promise<T> {
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path);
+    res = await fetch(path, init);
   } catch {
     throw new ApiRequestError(0, 'NETWORK', 'Cannot reach the server');
   }
@@ -100,4 +122,12 @@ export function searchFlights(params: FlightSearchParams): Promise<FlightSearchR
 
 export function getFlight(id: string): Promise<Flight> {
   return request<Flight>(`/api/flights/${encodeURIComponent(id)}`);
+}
+
+export function createBooking(body: BookingRequest): Promise<Booking> {
+  return request<Booking>('/api/bookings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
