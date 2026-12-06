@@ -5,9 +5,10 @@ const LOW_SEATS = 5;
 
 interface Props {
   flights: Flight[];
+  onSelect: (flightId: string) => void;
 }
 
-export function FlightList({ flights }: Props) {
+export function FlightList({ flights, onSelect }: Props) {
   return (
     <ul className="flight-list">
       {flights.map((f) => (
@@ -27,6 +28,14 @@ export function FlightList({ flights }: Props) {
             {f.available_seats > 0 && f.available_seats < LOW_SEATS && (
               <div className="seats-low">Only {f.available_seats} left</div>
             )}
+            <button
+              type="button"
+              className="select-btn"
+              onClick={() => onSelect(f.flight_id)}
+              aria-label={`Select ${f.airline} ${f.flight_number}`}
+            >
+              Select
+            </button>
           </div>
         </li>
       ))}

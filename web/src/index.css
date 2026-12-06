@@ -171,3 +171,71 @@ button:disabled {
   font-size: 0.85rem;
   font-weight: 600;
 }
+
+/* ---------- Details + booking ---------- */
+.booking-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.booking-form h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.passenger-input {
+  display: flex;
+  gap: 8px;
+}
+
+.passenger-input input {
+  flex: 1;
+  min-width: 0;
+}
+
+button.secondary {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  font-weight: 500;
+}
+
+.booking-total {
+  margin: 0;
+}
+
+section > button:first-child {
+  margin-bottom: 12px;
+}
+
+/* ---------- Confirmation ---------- */
+.confirmation {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.confirmation h2 {
+  margin-top: 0;
+}
+
+.booking-id {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin: 4px 0;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.select-btn {
+  margin-top: 8px;
+}
