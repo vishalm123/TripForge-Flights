@@ -5,6 +5,7 @@ import { healthRoutes } from './routes/health.js';
 import { flightRoutes } from './routes/flights.js';
 import { registerErrorHandlers } from './errors.js';
 import { bookingRoutes } from './routes/bookings.js';
+import fastifyStatic from '@fastify/static';
 
 
 interface BuildAppOptions {
@@ -22,7 +23,16 @@ export async function buildApp({ config, pool }: BuildAppOptions): Promise<Fasti
   await app.register( healthRoutes, { pool });
   await app.register( flightRoutes, { pool });
   await app.register(bookingRoutes, { pool });
-    
+
+  // Serve the built React site (web/dist) only when WEB_DIR is configured, e.g. in the container.
+  // Unknown paths fall through to our JSON 404 handler.
+  if (config.webDir) {
+    await app.register(fastifyStatic, {
+      root: config.webDir,
+      prefix: '/',
+    });
+  }
+
   // When the app closes (Ctrl+C in Step 7, or app.close() in tests), close the DB pool too
   app.addHook('onClose', async () => {
       await pool.end();

@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
 // creating custom types for logLevel as it can be of anything from 'debug' | 'info' | 'warn' | 'error'
 export type logLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -6,6 +9,7 @@ export interface AppConfig{
     port: number;
     logLevel: logLevel;
     dbStatementTimeoutMs: number;
+    webDir?: string;  
 }
 
 // Helper to parse and validate numbers from env strings
@@ -48,11 +52,20 @@ export function loadConfig(): AppConfig {
         throw new Error(`Invalid LOG_LEVEL: "${rawLogLevel}". Must be one of: ${validLogLevels.join(', ')}`);
     }
 
+    const rawWebDir = process.env.WEB_DIR;
+    let webDir: string | undefined;
+        if (rawWebDir) {
+        webDir = path.resolve(rawWebDir);
+        if (!existsSync(webDir)) {
+            throw new Error(`WEB_DIR "${rawWebDir}" does not exist (resolved to ${webDir})`);
+        }
+    }
     return {
         databaseUrl,
         port: parseNumberEnv(process.env.PORT, 3001, 'PORT', 1, 65535),
         logLevel: rawLogLevel,
         dbStatementTimeoutMs: parseNumberEnv(process.env.DB_STATEMENT_TIMEOUT_MS, 5000, 'DB_STATEMENT_TIMEOUT_MS', 1, 60000),
+        webDir: webDir,
     };
     
 }

@@ -6,6 +6,31 @@ on:
     branches: [main]
 
 jobs:
+  # Frontend: no database or env vars needed. Runs in parallel with the api job.
+  web:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+
+      - name: Typecheck and build
+        working-directory: web
+        run: npm run build   # tsc -b && vite build
+
   api:
     runs-on: ubuntu-latest
 
@@ -63,24 +88,38 @@ jobs:
         working-directory: docs
         run: npx --yes @redocly/cli@1.34.5 lint openapi.yaml
 
-      - name: Build API Image
-        run: docker build -t skymock-api:ci ./api
+      - name: Build Image
+        run: docker build -t skymock-api:ci ./
         
-      - name: Smoke test API container
+      - name: Smoke test container (API + website)
         run: |
           docker run -d --name smoke --network host \
             -e DATABASE_URL="${{ env.DATABASE_URL }}" \
             -e PORT=3099 \
             skymock-api:ci
 
+          # 1) Wait until the API is up. "break" leaves the loop; "exit" would end the whole step.
+          healthy=false
           for i in 1 2 3 4 5 6 7 8 9 10; do
             if curl --fail --silent http://localhost:3099/health; then
               echo " <- healthy"
-              exit 0
+              healthy=true
+              break
             fi
             sleep 1
           done
 
-          echo "API never became healthy. Container logs:"
-          docker logs smoke
-          exit 1
+          if [ "$healthy" != true ]; then
+            echo "API never became healthy. Container logs:"
+            docker logs smoke
+            exit 1
+          fi
+
+          # 2) The website is in the image: GET / must return index.html with the React root div.
+          if curl --fail --silent http://localhost:3099/ | grep -q 'id="root"'; then
+            echo "website served <- ok"
+          else
+            echo "GET / did not return the SkyMock page. Container logs:"
+            docker logs smoke
+            exit 1
+          fi

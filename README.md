@@ -18,8 +18,8 @@
 | `GET /api/flights` search with filters, sorting and pagination | ✅ Done |
 | `GET /api/flights/{id}`, `POST /api/bookings`, `GET /api/bookings/{id}` | ✅ Done (no overbooking under concurrency) |
 | Automated API tests (Vitest) | ✅ Done |
-| React website (`web/`) | ⏳ Planned |
-| API Dockerfile, GitHub Actions CI | ✅ Done |
+| React website (`web/`): search, flight details, booking, confirmation | ✅ Done |
+| Single Docker image (API + website), GitHub Actions CI | ✅ Done |
 
 ## Part of TripForge
 
@@ -37,16 +37,18 @@ The planner's AI agent calls this service's **read-only search endpoints** throu
 ```mermaid
 flowchart LR
   P[tripforge-planner<br/>MCP tool: search_flights] -->|HTTP GET /api/flights| A
-  W[SkyMock website<br/>React] -->|HTTP| A[Fastify API]
+  B[Browser<br/>SkyMock website] -->|/ and /api/*| A[Fastify API<br/>+ static web files]
   A -->|pg Pool| D[(PostgreSQL<br/>tripforge_flights)]
 ```
+
+In production one container serves both the website and the API from the same origin, so the browser needs no CORS. In development the Vite dev server serves the website and proxies `/api` to the API on port 3001.
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
 | API | Node.js 22, Fastify 5, TypeScript (strict mode), `pg` |
-| Web | React, TypeScript, Vite *(planned)* |
+| Web | React 19, TypeScript, Vite (no UI library, plain CSS) |
 | Database | PostgreSQL 17, migrations with [dbmate](https://github.com/amacneil/dbmate) |
 | Data generation | Python, standard library only, fixed random seed |
 | Local infrastructure | Docker, Docker Compose |
@@ -104,6 +106,26 @@ curl.exe -i http://localhost:3001/health
 
 Expected: `200 {"status":"ok","db":"ok"}`. If the database is down, you get `503 {"status":"degraded","db":"error"}`.
 
+### 4. Run the website
+
+Keep the API running, and in a new terminal:
+
+```powershell
+cd web
+```
+```powershell
+npm install
+```
+```powershell
+npm run dev
+```
+
+Open http://localhost:5173. The Vite dev server forwards every `/api/...` request to the API on `http://localhost:3001` (see `web/vite.config.ts`), so the website and API run separately but look like one site to the browser.
+
+To open it from another device on your network, run `npx vite --host` instead. In PowerShell, `npm run dev -- --host` needs the `--` quoted: `npm run dev '--' --host`.
+
+The website lets you search flights (route, date, sort), open a flight, book seats for up to 9 passengers, and see the confirmation. Booking and error messages come from the API's error codes (`VALIDATION_ERROR`, `NOT_FOUND`, `SOLD_OUT`, `UNAVAILABLE`, …).
+
 ## Running tests
 
 The API tests (Vitest, in `api/tests/`) call the app through `app.inject()` without opening a port. They use their **own database**, `tripforge_flights_test`, and wipe and refill it before every test, so they never touch your dev data.
@@ -152,34 +174,47 @@ Tests use small hand-made fixtures (`tests/helpers.ts`) whose expected answers a
 
 ## Docker image
 
-The API has a multi-stage [`api/Dockerfile`](api/Dockerfile): the first stage compiles TypeScript, the second contains only `dist/` and production dependencies and runs as the non-root `node` user. The image has no `.env`; configuration comes from environment variables.
+One image contains the API **and** the website. The multi-stage [`Dockerfile`](Dockerfile) at the repo root has three stages:
+
+| Stage | Does |
+|---|---|
+| `api-build` | `npm ci` + compiles the API TypeScript to `dist/` |
+| `web-build` | `npm ci` + `tsc -b && vite build` for the website |
+| `runtime` | production API dependencies only, the API `dist/`, and the website build copied to `/app/public` |
+
+The first two stages don't depend on each other, so BuildKit builds them in parallel. The runtime stage sets `WEB_DIR=/app/public`, which tells the API to serve the website with `@fastify/static`. It runs as the non-root `node` user and has no `.env`; configuration comes from environment variables. The build context is the repo root, and [`.dockerignore`](.dockerignore) keeps `node_modules`, build output, tests, docs and `.env` files out of it.
 
 Build it (from the repo root):
 
 ```powershell
-docker build -t skymock-api:dev ./api
+docker build -t skymock:dev .
 ```
 
 Run it against the dev Postgres. Inside a container `localhost` is the container itself, so the host's Postgres is reached through `host.docker.internal`:
 
 ```powershell
-docker run --rm -p 3001:3001 -e "DATABASE_URL=postgres://flights_svc:YOUR_PASSWORD@host.docker.internal:5433/tripforge_flights" --name skymock-api skymock-api:dev
+docker run --rm -p 3001:3001 -e "DATABASE_URL=postgres://flights_svc:YOUR_PASSWORD@host.docker.internal:5433/tripforge_flights" --name skymock skymock:dev
 ```
+
+Open http://localhost:3001 for the website, or check the API:
 
 ```powershell
 curl.exe http://localhost:3001/health
 ```
 
-Stop it with `docker stop skymock-api` (it shuts down cleanly on SIGTERM).
+Stop it with `docker stop skymock` (it shuts down cleanly on SIGTERM).
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It has two jobs that run in parallel:
 
+**`web`**: `npm ci`, `npm run lint` (ESLint) and `npm run build` (type-check + Vite build) in `web/`.
+
+**`api`**:
 1. Starts a throwaway Postgres 17 service and applies the migrations with dbmate.
 2. `npm ci`, `npm run typecheck`, `npm test` in `api/`.
 3. Lints `docs/openapi.yaml` with Redocly.
-4. Builds the Docker image and **smoke-tests** it: starts the container and waits for `GET /health` to return 200, printing the container logs if it never does.
+4. Builds the Docker image from the repo root and **smoke-tests** it: waits for `GET /health` to return 200, then checks that `GET /` returns the website's `index.html`. If either check fails, it prints the container logs and fails the job.
 
 The CI database credentials are dummy values; the database exists only for the duration of the job.
 
@@ -235,6 +270,7 @@ Generated by [`db/seed/generate.py`](db/seed/generate.py):
 | `PORT` | `3001` | API port (1–65535) |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `DB_STATEMENT_TIMEOUT_MS` | `5000` | Postgres statement timeout (1–60000 ms) |
+| `WEB_DIR` | unset | Folder with the built website (`web/dist`). When set, the API also serves the website; it must exist or startup fails. Leave unset in development (Vite serves the site). The Docker image sets it to `/app/public`. |
 
 `.env` is git-ignored. Never commit real credentials.
 
@@ -252,13 +288,23 @@ tripforge-flights/
 │   │   ├── routes/         health, flights, bookings
 │   │   └── repositories/   SQL for flights and bookings
 │   ├── tests/              Vitest API tests
-│   ├── Dockerfile          multi-stage production image
 │   └── tsconfig.build.json build config (src only)
+├── web/                    React website (Vite + TypeScript)
+│   ├── src/
+│   │   ├── api.ts          typed API client + ApiRequestError
+│   │   ├── errors.ts       error code → user message
+│   │   ├── format.ts       time, price, duration, date formatting (UTC)
+│   │   ├── App.tsx         page state: search → flight → booked
+│   │   └── components/     SearchForm, FlightList, FlightDetails,
+│   │                       BookingForm, BookingConfirmation
+│   └── vite.config.ts      dev proxy /api → :3001
 ├── db/
 │   ├── migrations/         dbmate SQL migrations
 │   └── seed/               generate.py, validate.sql
 ├── .github/workflows/      ci.yml
 ├── docs/                   openapi.yaml, database.md
+├── Dockerfile              one image: API + website (3 stages)
+├── .dockerignore
 ├── docker-compose.dev.yml  dev Postgres + dbmate
 └── .env.example
 ```
@@ -269,6 +315,7 @@ tripforge-flights/
 |---|---|
 | Type-check the API | `npm run typecheck` (in `api/`) |
 | Build and run the compiled API | `npm run build`, then `npm start` (in `api/`) |
+| Lint / build the website | `npm run lint`, `npm run build` (in `web/`) |
 | SQL shell | `docker compose -f docker-compose.dev.yml exec postgres psql -U flights_svc -d tripforge_flights` |
 | Full-size dataset | `python db/seed/generate.py --full`, then re-run the seed command |
 | Roll back the last migration | `docker compose -f docker-compose.dev.yml run --rm dbmate rollback` |
